@@ -40,7 +40,7 @@ DECLARE
   v_first_name text := NULLIF(NEW.raw_user_meta_data ->> 'first_name', '');
   v_last_name text := NULLIF(NEW.raw_user_meta_data ->> 'last_name', '');
   v_full_name text := NULLIF(NEW.raw_user_meta_data ->> 'full_name', '');
-  v_role text := COALESCE(NULLIF(NEW.raw_user_meta_data ->> 'role', ''), 'student');
+  v_role text := 'student'; -- never trust the role sent at sign-up
   v_lrn text := NULLIF(NEW.raw_user_meta_data ->> 'lrn', '');
   v_school_year text := NULLIF(NEW.raw_user_meta_data ->> 'school_year', '');
   v_gender text := NULLIF(NEW.raw_user_meta_data ->> 'gender', '');

@@ -15,6 +15,7 @@
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
 * **CURRENT (2026-12-16):** Compression, private storage, stand-alone quizzes, contact form and Terms are pushed (`28d63f9`), live on Vercel, and both SQL files are applied on production (user check: true / 7 / true). **Next:** user runs Admin > Compress Files (`/admin/storage.html`): one file, check it, then Compress all. Not started: the agent has no admin session (Chrome extension not connected). Still open: live retest (uploads, student module/presentation, quiz without a module, third bug list) and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
+* **CURRENT (2026-12-16, night):** `migration_signup_role_and_approval_fix.sql` is applied on production (user check: all five columns true). Admin login is sign-in only. **Awaiting approval:** (1) Add User fixes in `admin/users.html`, (2) "Delete permanently" in Admin > Users > Archived. **Still to do by the user:** review the teacher/admin account list, retry Add User, rerun the QA suite, run Compress Files.
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1811,3 +1812,43 @@ Blockers:
 
 Next action:
 - User runs Compress Files, then run_full_qa_suite.ps1.
+
+### [2026-12-16 21:25] — Git Commit 59bec96
+* **Author:** Tycoon James Flores
+* **Commit Message:** fix(admin): open lesson plan files with signed links; update project state
+* **Commit Hash:** `59bec96`
+
+### 2026-12-16 — QA suite passed; account-security update prepared
+Changed files:
+- database/migration_signup_role_and_approval_fix.sql (new), admin/login.html
+- database/MASTER_DB_RESTORE.sql, supabase_complete_setup.sql, sync_auth_users_to_public_users.sql, migration_school_year_format_and_registration_fix.sql
+
+Actions:
+- User ran run_full_qa_suite.ps1 on production: 57/57 PASS, cleanup complete, two WARN lines (student approval PATCH 403).
+- Sign-ups are always pending students; the service role can approve accounts it provisions; tests and quizzes require an approved account.
+- Admin login page is sign-in only. Admins are promoted in the SQL Editor; teachers are created in Admin > Users.
+
+Validation:
+- Local PGlite test: 24/24 PASS (before/after, both migration runs). Admin login page checked in headless Chrome with a stubbed API: PASS.
+- Not yet applied to production.
+
+Blockers:
+- User must run the SQL on production before the commit is pushed.
+
+Next action:
+- See the BLOCKER line in section 1. Compress Files is still to be run by the user.
+
+### 2026-12-16 — Account-security SQL applied; Add User and permanent delete investigated
+Actions:
+- User ran migration_signup_role_and_approval_fix.sql on production.
+- Add User: the approval step inside provision-user was refused by the users trigger (fixed by that SQL, live retry pending). admin/users.html also hides the real error text and offers an Admin role that provision-user rejects.
+- Archived users: only Restore exists; admin_delete_user is revoked (Phase 4). Deleting a teacher would cascade to their modules, so a new RPC is needed.
+
+Validation:
+- Production check row: true x5. provision-user answers on production (OPTIONS 200, unauthenticated POST 401).
+
+Blockers:
+- User approval for the plan (new database function).
+
+Next action:
+- Implement after approval.

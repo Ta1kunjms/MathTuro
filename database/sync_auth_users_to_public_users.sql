@@ -16,7 +16,7 @@ BEGIN
         NEW.id,
         NEW.email,
         COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)),
-        COALESCE(NULLIF(NEW.raw_user_meta_data->>'role', ''), 'student'),
+        'student', -- never trust the role sent at sign-up
         COALESCE(NEW.created_at, NOW()),
         NOW()
     )
@@ -37,7 +37,7 @@ SELECT
     au.id,
     au.email,
     COALESCE(au.raw_user_meta_data->>'full_name', split_part(au.email, '@', 1)) AS full_name,
-    COALESCE(NULLIF(au.raw_user_meta_data->>'role', ''), 'student') AS role,
+    'student' AS role, -- promote teachers/admins by hand
     COALESCE(au.created_at, NOW()) AS created_at,
     NOW() AS updated_at
 FROM auth.users au

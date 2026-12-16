@@ -466,7 +466,7 @@ BEGIN
         NEW.id,
         NEW.email,
         COALESCE(NEW.raw_user_meta_data->>'full_name', 'User'),
-        COALESCE(NEW.raw_user_meta_data->>'role', 'student'),
+        'student', -- never trust the role sent at sign-up
         NOW(),
         NOW()
     )

@@ -110,6 +110,11 @@ function createAdminSidebar() {
                     <span>System Status</span>
                 </a>
 
+                <a href="storage.html" class="nav-link flex items-center space-x-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-gray-800 hover:text-white transition-colors" data-section="storage">
+                    <i class="fas fa-compress"></i>
+                    <span>Compress Files</span>
+                </a>
+
                 <a href="settings.html" class="nav-link flex items-center space-x-3 px-3 py-2 rounded-lg text-gray-300 hover:bg-gray-800 hover:text-white transition-colors" data-section="settings">
                     <i class="fas fa-sliders-h"></i>
                     <span>Settings</span>

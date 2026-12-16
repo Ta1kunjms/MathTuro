@@ -302,7 +302,7 @@
                             <i class="fas fa-cloud-upload-alt text-red-600 text-xl"></i>
                         </div>
                         <p class="text-gray-600 mb-1">Drop your PDF here or <span class="text-plum-800 font-medium">browse</span></p>
-                        <p class="text-xs text-gray-500">Max file size: 50MB</p>
+                        <p class="text-xs text-gray-500">Max file size: 50MB • Compressed automatically</p>
                     </div>
                     <div id="pdfPreview" class="hidden mt-4 p-4 bg-gray-50 rounded-xl flex items-center justify-between">
                         <div class="flex items-center space-x-3">
@@ -329,7 +329,7 @@
                             <i class="fas fa-cloud-upload-alt text-blue-600 text-xl"></i>
                         </div>
                         <p class="text-gray-600 mb-1">Drop images here or <span class="text-plum-800 font-medium">browse</span></p>
-                        <p class="text-xs text-gray-500">JPG, PNG, GIF • Max 10MB each</p>
+                        <p class="text-xs text-gray-500">JPG, PNG, GIF • Max 10MB each • Compressed automatically</p>
                     </div>
                     <div id="imagesPreview" class="hidden mt-4 grid grid-cols-3 gap-3"></div>
                 </div>
@@ -477,6 +477,8 @@
     <script src="../shared/js/supabase.js"></script>
     <script src="assets/js/sidebar.js"></script>
     <script src="../shared/js/passing.js"></script>
+    <script src="../shared/js/storage-files.js"></script>
+    <script src="../shared/js/file-compress.js"></script>
     
     <script>
         // Global variables
@@ -1088,8 +1090,10 @@
             e.preventDefault();
             const btn = document.getElementById('createModuleBtn');
             btn.disabled = true;
-            btn.innerHTML = '<div class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>';
+            btn.innerHTML = '<div class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div><span class="ml-2">Compressing and uploading…</span>';
 
+            const uploadedPaths = []; // removed again if the module cannot be saved
+            let moduleSaved = false;
             try {
                 const contentType = document.querySelector('input[name="contentType"]:checked').value;
                 const moduleTitle = document.getElementById('moduleTitle').value.trim();
@@ -1115,11 +1119,13 @@
                 if (contentType === 'pdf') {
                     if (!selectedPdf) throw new Error('Please select a PDF file');
                     pdfUrl = await uploadFile(selectedPdf, 'learning-materials');
+                    uploadedPaths.push(MathTuroFiles.pathOf(pdfUrl));
                 } else {
                     if (selectedImages.length === 0) throw new Error('Please select at least one image');
                     for (const img of selectedImages) {
                         const url = await uploadFile(img, 'learning-materials');
                         imageUrls.push(url);
+                        uploadedPaths.push(MathTuroFiles.pathOf(url));
                     }
                 }
 
@@ -1142,6 +1148,7 @@
                 });
 
                 if (error) throw error;
+                moduleSaved = true;
 
                 if (data?.id && (attachQuizIds.length || attachPresentationIds.length)) {
                     await attachContentToModule(data.id, attachQuizIds, attachPresentationIds);
@@ -1164,6 +1171,7 @@
                 await loadModules();
             } catch (error) {
                 console.error('Error creating module:', error);
+                if (!moduleSaved && uploadedPaths.length) await MathTuroFiles.removeFiles(uploadedPaths);
                 showToast(error.message || 'Failed to create module', 'error');
             } finally {
                 btn.disabled = false;
@@ -1171,8 +1179,11 @@
             }
         }
 
-        // Upload file to Supabase storage
-        async function uploadFile(file, bucket) {
+        // Compress a file in the browser, then upload only the compressed copy
+        async function uploadFile(original, bucket) {
+            const result = await MathTuroCompress.compress(original);
+            const file = result.file;
+            if (result.changed) showToast(MathTuroCompress.summary(result), 'success');
             const supabase = getSupabase();
             const { data: { session } } = await supabase.auth.getSession();
             const ownerId = session?.user?.id || currentUser?.id;
@@ -1200,6 +1211,14 @@
             if (!module) return;
 
             const selectedGradeLevelId = resolveGradeLevelId(module);
+            // Signed links for the preview (private bucket); the stored links stay unchanged
+            let files = { pdf_url: module.pdf_url, image_urls: module.image_urls };
+            try {
+                files = await MathTuroFiles.signModule(files);
+            } catch (e) {
+                console.warn('Could not open module files:', e);
+            }
+
             const filteredSections = selectedGradeLevelId
                 ? sections.filter(s => String(s.grade_level_id) === String(selectedGradeLevelId))
                 : sections;
@@ -1304,8 +1323,8 @@
                     <!-- Content Preview -->
                     <div class="border-t pt-6">
                         <h4 class="font-semibold text-gray-800 mb-4">Module Content</h4>
-                        ${module.content_type === 'pdf' && module.pdf_url ? `
-                            <a href="${module.pdf_url}" target="_blank" class="flex items-center space-x-3 p-4 bg-red-50 rounded-xl hover:bg-red-100 transition-colors">
+                        ${module.content_type === 'pdf' && files.pdf_url ? `
+                            <a href="${files.pdf_url}" target="_blank" rel="noopener" class="flex items-center space-x-3 p-4 bg-red-50 rounded-xl hover:bg-red-100 transition-colors">
                                 <div class="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
                                     <i class="fas fa-file-pdf text-red-600 text-xl"></i>
                                 </div>
@@ -1314,9 +1333,9 @@
                                     <p class="text-sm text-gray-500">Click to open in new tab</p>
                                 </div>
                             </a>
-                        ` : module.image_urls?.length > 0 ? `
+                        ` : files.image_urls?.length > 0 ? `
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                ${module.image_urls.map((url, i) => `
+                                ${files.image_urls.map((url, i) => `
                                     <a href="${url}" target="_blank" class="block">
                                         <img src="${url}" alt="Image ${i + 1}" class="w-full h-24 object-cover rounded-lg hover:opacity-80 transition-opacity">
                                     </a>
@@ -2092,13 +2111,16 @@
         async function deleteModule(moduleId) {
             if (!confirm('Delete this module and all its content?')) return;
             try {
+                const files = await MathTuroFiles.moduleFiles(moduleId);
                 let deleteQuery = getSupabase().from('modules').delete().eq('id', moduleId);
                 if (currentUser?.role === 'teacher') {
                     deleteQuery = deleteQuery.eq('teacher_id', currentUser.id);
                 }
-                const { error } = await deleteQuery;
+                const { data: deleted, error } = await deleteQuery.select('id');
                 if (error) throw error;
-                showToast('Module deleted', 'success');
+                if (!deleted?.length) throw new Error('Module was not deleted');
+                const filesGone = await MathTuroFiles.removeFiles(files);
+                showToast(filesGone ? 'Module deleted' : 'Module deleted, but some of its files are still in storage', filesGone ? 'success' : 'error');
                 closeModuleDetailModal();
                 await loadModules();
             } catch (error) {

@@ -227,7 +227,6 @@
                             <option value="1">Term 1</option>
                             <option value="2">Term 2</option>
                             <option value="3">Term 3</option>
-                            <option value="4">Term 4</option>
                         </select>
                     </div>
                     <div class="md:col-span-2">
@@ -391,7 +390,7 @@
         function normalizeQuarterValue(value) {
             if (value === null || value === undefined || value === '') return '';
             const quarter = String(value).trim().replace(/[^0-9]/g, '');
-            return ['1', '2', '3', '4'].includes(quarter) ? quarter : '';
+            return ['1', '2', '3'].includes(quarter) ? quarter : (quarter === '4' ? '3' : ''); // legacy Quarter 4 content counts as Term 3
         }
 
         function getQuarterLabel(value) {

@@ -218,6 +218,7 @@
     <script src="../shared/js/config.js"></script>
     <script src="../shared/js/supabase.js"></script>
     <script src="../shared/js/utils.js"></script>
+    <script src="../shared/js/storage-files.js"></script>
     <script src="../shared/js/auth.js"></script>
     <script src="assets/js/sidebar.js"></script>
     <script src="assets/js/admin.js"></script>
@@ -641,11 +642,14 @@
             }
 
             try {
-                const { error } = await getSupabase().from('modules').delete().eq('id', moduleId);
+                const files = await MathTuroFiles.moduleFiles(moduleId);
+                const { data: deleted, error } = await getSupabase().from('modules').delete().eq('id', moduleId).select('id');
                 
                 if (error) throw error;
+                if (!deleted?.length) throw new Error('Module was not deleted');
 
-                showToast('Module deleted successfully', 'success');
+                const filesGone = await MathTuroFiles.removeFiles(files);
+                showToast(filesGone ? 'Module deleted successfully' : 'Module deleted, but some of its files are still in storage', filesGone ? 'success' : 'error');
                 loadAllModules();
             } catch (error) {
                 console.error('Error deleting module:', error);

@@ -168,6 +168,7 @@
     <script src="../shared/js/config.js"></script>
     <script src="../shared/js/supabase.js"></script>
     <script src="../shared/js/utils.js"></script>
+    <script src="../shared/js/file-compress.js"></script>
     <script src="../shared/js/auth.js"></script>
     <script src="assets/js/sidebar.js"></script>
     <script src="assets/js/admin.js"></script>
@@ -191,8 +192,16 @@
             return extension ? `${extension.toUpperCase()} file` : 'Unknown type';
         }
 
-        async function uploadLessonPlanFile(file, userId) {
+        async function uploadLessonPlanFile(original, userId) {
             const supabase = getSupabase();
+            if (original.size > 60 * 1024 * 1024) throw new Error('The file is too large (max 60 MB before compression)');
+            // Compress in the browser, then upload only the compressed copy
+            const compressed = await MathTuroCompress.compress(original);
+            const file = compressed.file;
+            if (file.size > 20 * 1024 * 1024) {
+                throw new Error(`The file is still ${MathTuroCompress.formatSize(file.size)} after compression (max 20 MB)`);
+            }
+            if (compressed.changed) showToast(MathTuroCompress.summary(compressed), 'success');
             const filePath = `${userId}/${Date.now()}_${file.name}`;
 
             const { error: uploadError } = await supabase
@@ -310,7 +319,7 @@
                 `).join('');
             } catch (error) {
                 console.error('Error loading lessons:', error);
-                showNotification('Failed to load lesson plans', 'error');
+                showToast('Failed to load lesson plans', 'error');
             }
         }
 
@@ -346,7 +355,7 @@
                 document.getElementById('lessonModal').classList.remove('hidden');
             } catch (error) {
                 console.error('Error fetching lesson:', error);
-                showNotification('Failed to load lesson details', 'error');
+                showToast('Failed to load lesson details', 'error');
             }
         }
 
@@ -367,11 +376,11 @@
                 const { error: deleteError } = await getSupabase().from(LESSON_PLAN_TABLE).delete().eq('id', lessonId);
                 if (deleteError) throw deleteError;
 
-                showNotification('Lesson plan deleted successfully', 'success');
+                showToast('Lesson plan deleted successfully', 'success');
                 loadAllLessons();
             } catch (error) {
                 console.error('Error deleting lesson plan:', error);
-                showNotification('Failed to delete lesson plan', 'error');
+                showToast('Failed to delete lesson plan', 'error');
             }
         }
 
@@ -386,16 +395,18 @@
             const periodType = document.getElementById('lessonPeriodType').value;
             const periodValue = document.getElementById('lessonPeriodValue').value;
             const fileInput = document.getElementById('lessonFile');
+            const submitBtn = event.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true; // compressing takes a moment; prevent a second click
 
+            let uploadedFile = null;
             try {
-                let uploadedFile = null;
                 if (fileInput.files.length > 0) {
                     const file = fileInput.files[0];
                     uploadedFile = await uploadLessonPlanFile(file, currentUser.id);
                 }
 
                 if (!lessonId && !uploadedFile) {
-                    showNotification('Please upload a lesson plan file', 'error');
+                    showToast('Please upload a lesson plan file', 'error');
                     return;
                 }
 
@@ -422,22 +433,22 @@
                         updates.file_path = uploadedFile.filePath;
                         updates.file_type = uploadedFile.fileType;
                         updates.file_size = uploadedFile.fileSize;
-
-                        if (existingLesson?.file_path) {
-                            const { error: removeError } = await getSupabase()
-                                .storage
-                                .from(LESSON_PLAN_BUCKET)
-                                .remove([existingLesson.file_path]);
-
-                            if (removeError) {
-                                console.warn('Old file removal failed:', removeError);
-                            }
-                        }
                     }
 
-                    const { error } = await getSupabase().from(LESSON_PLAN_TABLE).update(updates).eq('id', lessonId);
+                    const { data: saved, error } = await getSupabase().from(LESSON_PLAN_TABLE).update(updates).eq('id', lessonId).select('id');
                     if (error) throw error;
-                    showNotification('Lesson plan updated successfully', 'success');
+                    if (!saved?.length) throw new Error('The lesson plan was not updated');
+
+                    // Delete the old file only after the record points to the new one
+                    if (uploadedFile && existingLesson?.file_path) {
+                        const { error: removeError } = await getSupabase()
+                            .storage
+                            .from(LESSON_PLAN_BUCKET)
+                            .remove([existingLesson.file_path]);
+                        if (removeError) console.warn('Old file removal failed:', removeError);
+                    }
+                    uploadedFile = null; // saved: nothing to roll back
+                    showToast('Lesson plan updated successfully', 'success');
                 } else {
                     const { error } = await getSupabase().from(LESSON_PLAN_TABLE).insert({
                         user_id: currentUser.id,
@@ -454,14 +465,18 @@
                         uploaded_at: new Date().toISOString()
                     });
                     if (error) throw error;
-                    showNotification('Lesson plan created successfully', 'success');
+                    uploadedFile = null; // saved: nothing to roll back
+                    showToast('Lesson plan created successfully', 'success');
                 }
 
                 closeLessonModal();
                 loadAllLessons();
             } catch (error) {
                 console.error('Error saving lesson plan:', error);
-                showNotification('Failed to save lesson plan', 'error');
+                if (uploadedFile) await getSupabase().storage.from(LESSON_PLAN_BUCKET).remove([uploadedFile.filePath]);
+                showToast('Failed to save lesson plan: ' + (error.message || 'unknown error'), 'error');
+            } finally {
+                submitBtn.disabled = false;
             }
         }
 

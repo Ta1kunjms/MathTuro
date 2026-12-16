@@ -509,8 +509,8 @@ async function handleFilesUpload(files) {
     return;
   }
   for (const file of files) {
-    if (file.size > 20 * 1024 * 1024) {
-      showToast(`File ${file.name} is too large (max 20MB)`, 'error');
+    if (file.size > 60 * 1024 * 1024) {
+      showToast(`File ${file.name} is too large (max 60MB before compression)`, 'error');
       continue;
     }
     await uploadFileWithProgress(file, moduleSelect.value.trim(), lessonSelect.value.trim(), periodTypeSelect.value, periodValueInput.value.trim());
@@ -518,16 +518,24 @@ async function handleFilesUpload(files) {
   await loadFiles();
 }
 
-// Upload file with progress indicator using direct Supabase storage upload
-async function uploadFileWithProgress(file, moduleName, lessonName, periodType, periodValue) {
+// Compress in the browser, then upload only the compressed copy
+async function uploadFileWithProgress(original, moduleName, lessonName, periodType, periodValue) {
   const user = await getCurrentUser();
   if (!user) {
     showToast('You must be logged in to upload.', 'error');
     return;
   }
   const supabase = getSupabase();
+  const progressBar = createProgressBar(original.name);
+  const compressed = await MathTuroCompress.compress(original);
+  const file = compressed.file;
+  if (file.size > 20 * 1024 * 1024) {
+    progressBar.parentElement.remove();
+    showToast(`File ${file.name} is still ${MathTuroCompress.formatSize(file.size)} after compression (max 20MB)`, 'error');
+    return;
+  }
+  progressBar.value = 50;
   const filePath = `${user.id}/${Date.now()}_${file.name}`;
-  const progressBar = createProgressBar(file.name);
 
   // Direct upload to Supabase Storage
   const { error: uploadError } = await supabase.storage
@@ -535,7 +543,7 @@ async function uploadFileWithProgress(file, moduleName, lessonName, periodType, 
     .upload(filePath, file, { upsert: false });
 
   progressBar.value = 100;
-  setTimeout(() => progressBar.remove(), 500);
+  setTimeout(() => progressBar.parentElement?.remove(), 500);
 
   if (uploadError) {
     showToast('Upload failed: ' + uploadError.message, 'error');
@@ -564,8 +572,13 @@ async function uploadFileWithProgress(file, moduleName, lessonName, periodType, 
     period_value: periodValue
   });
 
-  if (dbError) showToast('Failed to save file info: ' + dbError.message, 'error');
-  else showToast('File uploaded successfully!', 'success');
+  if (dbError) {
+    // Without its record the file would sit in storage unseen
+    await supabase.storage.from(LESSON_PLAN_BUCKET).remove([filePath]);
+    showToast('Failed to save file info: ' + dbError.message, 'error');
+  } else {
+    showToast(`File uploaded successfully! ${MathTuroCompress.summary(compressed)}`, 'success');
+  }
 }
 
 // Filtering/grouping logic for file loading

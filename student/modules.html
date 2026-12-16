@@ -203,6 +203,7 @@
     <script src="../shared/js/auth.js"></script>
     <script src="assets/js/sidebar.js"></script>
     <script src="assets/js/student.js"></script>
+    <script src="../shared/js/storage-files.js"></script>
     
     <script>
         let currentUser = null;
@@ -279,31 +280,6 @@
         function getQuarterLabel(module) {
             const quarter = getModuleQuarter(module);
             return quarter ? `Term ${quarter}` : '';
-        }
-
-        function resolveLearningMaterialUrl(rawPath) {
-            if (!rawPath) return '';
-
-            const value = String(rawPath).trim();
-            if (!value) return '';
-
-            if (/^https?:\/\//i.test(value)) {
-                return value;
-            }
-
-            const normalizedPath = value
-                .replace(/^\/+/, '')
-                .replace(/^learning-materials\//i, '');
-
-            if (!normalizedPath) return '';
-
-            try {
-                const { data } = getSupabase().storage.from('learning-materials').getPublicUrl(normalizedPath);
-                return data?.publicUrl || value;
-            } catch (error) {
-                console.warn('Failed to resolve learning material URL:', error);
-                return value;
-            }
         }
 
         function getModuleProgress(module) {
@@ -503,6 +479,21 @@
                     m.is_completed = viewedModuleIds.has(m.id) || (postTest ? passedAssessmentIds.has(postTest.id) : false);
                 }
                 
+                // Card previews: signed links, because the files are in a private bucket.
+                // Locked modules get none and show the logo instead.
+                try {
+                    const previews = await MathTuroFiles.signedUrls(modules.flatMap(m => m.is_locked ? ['', ''] : [
+                        m.pdf_url || m.file_path || '',
+                        m.thumbnail_url || m.cover_image || m.image_url || ''
+                    ]));
+                    modules.forEach((m, i) => {
+                        m.pdf_preview_url = previews[i * 2];
+                        m.thumbnail_preview_url = previews[i * 2 + 1];
+                    });
+                } catch (previewError) {
+                    console.warn('Could not load module previews:', previewError);
+                }
+
                 // Hide loading state
                 document.getElementById('loadingState').classList.add('hidden');
                 
@@ -567,7 +558,7 @@
                     : (module.description || 'Open this module to start learning and explore the lesson activities.');
                 const weekNumber = Number(module.week_number) || null;
                 const pdfSource = module.pdf_url || module.file_path || '';
-                const pdfPreviewUrl = resolveLearningMaterialUrl(pdfSource);
+                const pdfPreviewUrl = module.pdf_preview_url || '';
                 const lowerFilePath = String(pdfSource).toLowerCase();
                 const isPdf = String(module.content_type || '').toLowerCase() === 'pdf' || lowerFilePath.includes('.pdf') || Boolean(module.pdf_url);
                 const quarterLabel = getQuarterLabel(module);
@@ -576,8 +567,7 @@
                 if (isPdf && pdfPreviewUrl) {
                     previewMedia = `<iframe src="${pdfPreviewUrl}#page=1&view=FitH&toolbar=0&navpanes=0&scrollbar=0" class="module-preview-frame" title="${escapeHtml(module.title)}" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
                 } else {
-                    const thumbnailSource = module.thumbnail_url || module.cover_image || module.image_url || '';
-                    const thumbnail = resolveLearningMaterialUrl(thumbnailSource) || '../Logo/MATHURO-LOGO-v2.png';
+                    const thumbnail = module.thumbnail_preview_url || '../Logo/MATHURO-LOGO-v2.png';
                     previewMedia = `<img src="${thumbnail}" class="module-preview-image" alt="${module.title}" onerror="this.onerror=null; this.src='../Logo/MATHURO-LOGO-v2.png';">`;
                 }
                 const isLocked = Boolean(module.is_locked);

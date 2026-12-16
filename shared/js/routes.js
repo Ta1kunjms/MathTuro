@@ -37,6 +37,7 @@ const MathTuroRoutes = {
     { path: '/admin/activity.html', title: 'Activity Log', parent: '/admin/dashboard.html' },
     { path: '/admin/analytics.html', title: 'Analytics', parent: '/admin/dashboard.html' },
     { path: '/admin/system-status.html', title: 'System Status', parent: '/admin/dashboard.html' },
+    { path: '/admin/storage.html', title: 'Compress Files', parent: '/admin/dashboard.html' },
     { path: '/admin/settings.html', title: 'Settings', parent: '/admin/dashboard.html' }
   ]
 };

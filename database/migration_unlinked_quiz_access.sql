@@ -1,16 +1,13 @@
 -- ============================================================================
--- Migration: Allow students to take published quizzes not linked to a module
+-- Migration: Students can take published quizzes that have no module
 -- Project: MathTuro LMS (Production: ynkzcybctsstpqxdoweq)
--- Date: 2026-11-02
+-- Approved: 2026-12-16. Safe to re-run.
 --
--- Problem: can_student_access_quiz returned false whenever quizzes.module_id
--- IS NULL, so a published stand-alone quiz could never be opened by students
--- (student/take-quiz.html showed "Access Locked").
---
--- Fix: a published quiz with no module is open to students. Quizzes linked to
--- a module keep the existing progression gating unchanged.
---
--- Requires separate approval (gating change). Safe to re-run.
+-- Before: can_student_access_quiz returned false when quizzes.module_id was
+-- empty, so students saw "Access Locked" on every stand-alone quiz.
+-- After: a published stand-alone quiz is open to students in its grade level
+-- and section (an empty grade or section means everyone). Quizzes linked to a
+-- module keep the same pre-test / post-test locking as before.
 -- ============================================================================
 
 BEGIN;
@@ -25,24 +22,31 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-    v_module_id uuid;
-    v_is_published boolean;
+    v_quiz record;
 BEGIN
-    SELECT q.module_id, q.is_published INTO v_module_id, v_is_published
+    SELECT q.module_id, q.is_published, q.grade_level_id, q.section_id
+    INTO v_quiz
     FROM public.quizzes q
     WHERE q.id = p_quiz_id;
 
-    IF NOT FOUND OR NOT COALESCE(v_is_published, false) THEN
+    IF NOT FOUND OR NOT COALESCE(v_quiz.is_published, false) THEN
         RETURN false;
     END IF;
 
-    -- Stand-alone quiz: no module progression to enforce.
-    IF v_module_id IS NULL THEN
-        RETURN true;
+    -- No module: nothing to unlock first, only the grade/section must match.
+    -- Same rule as the student Quizzes page.
+    IF v_quiz.module_id IS NULL THEN
+        RETURN EXISTS (
+            SELECT 1
+            FROM public.users u
+            WHERE u.id = p_student_id
+              AND (v_quiz.grade_level_id IS NULL OR u.grade_level_id IS NULL OR v_quiz.grade_level_id = u.grade_level_id)
+              AND (v_quiz.section_id IS NULL OR u.section_id IS NULL OR v_quiz.section_id = u.section_id)
+        );
     END IF;
 
-    RETURN public.can_student_access_module(p_student_id, v_module_id)
-       AND public.is_module_content_unlocked(p_student_id, v_module_id);
+    RETURN public.can_student_access_module(p_student_id, v_quiz.module_id)
+       AND public.is_module_content_unlocked(p_student_id, v_quiz.module_id);
 END;
 $$;
 

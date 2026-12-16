@@ -368,6 +368,7 @@
     <script src="assets/js/student.js"></script>
     <script src="../shared/js/passing.js"></script>
     <script src="assets/js/quiz-proof.js"></script>
+    <script src="../shared/js/storage-files.js"></script>
     
     <script>
         // Global variables
@@ -683,6 +684,19 @@
                 });
                 isContentUnlocked = (isUnlocked !== false);
 
+                // The files are in a private bucket: swap stored links for signed ones
+                if (isContentUnlocked) {
+                    const hadFile = Boolean(module.pdf_url || module.image_urls?.length);
+                    try {
+                        await MathTuroFiles.signModule(module);
+                    } catch (fileError) {
+                        console.warn('Could not open module files:', fileError);
+                        module.pdf_url = '';
+                        module.image_urls = [];
+                    }
+                    module.file_error = hadFile && !module.pdf_url && !module.image_urls?.length;
+                }
+
                 // Fetch videos separately
                 const { data: videosData } = await getSupabase()
                     .from('videos')
@@ -821,7 +835,7 @@
                         <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                         </svg>
-                        <p>No content available for this module</p>
+                        <p>${module.file_error ? 'The file could not be opened. Refresh the page, or tell your teacher if it keeps happening.' : 'No content available for this module'}</p>
                     </div>
                 `;
             }

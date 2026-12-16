@@ -79,7 +79,7 @@
                 <!-- Contact Form -->
                 <div class="lg:col-span-7 bg-white border-2 border-ink-900 rounded-2xl p-6 sm:p-8 shadow-[4px_4px_0_0_#1c1b1a]">
                     <h2 class="text-2xl font-black text-ink-900 mb-2 tracking-tight">Send Us a Message</h2>
-                    <p class="text-sm text-ink-500 mb-6 font-semibold">We will respond to your educational inquiry promptly.</p>
+                    <p class="text-sm text-ink-500 mb-6 font-semibold">Fill this in and we will open your email app with the message ready to send.</p>
 
                     <form id="contactForm" class="space-y-4">
                         <div>
@@ -142,6 +142,7 @@
                                 name="message"
                                 required
                                 rows="4"
+                                maxlength="1500"
                                 class="w-full px-4 py-2.5 bg-paper-50 border-2 border-ink-900 rounded-xl text-ink-900 font-semibold focus:outline-none focus:bg-white focus:shadow-[2px_2px_0_0_#1c1b1a] transition-all text-sm"
                                 placeholder="Write your message here..."
                             ></textarea>
@@ -150,12 +151,13 @@
                             type="submit"
                             class="w-full py-3 px-6 bg-forest-600 text-white font-black text-sm uppercase tracking-wide rounded-xl border-2 border-ink-900 shadow-[3px_3px_0_0_#1c1b1a] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_#1c1b1a] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#1c1b1a] transition-all"
                         >
-                            Submit Inquiry
+                            Continue in Email App
                         </button>
                     </form>
 
-                    <div id="contactFeedback" class="hidden mt-4 p-4 rounded-xl bg-forest-100 border-2 border-ink-900 text-forest-900 text-sm font-bold text-center">
-                        Salamat! Your message has been received. Our academic team will respond via your provided email.
+                    <div id="contactFeedback" role="status" class="hidden mt-4 p-4 rounded-xl bg-forest-100 border-2 border-ink-900 text-forest-900 text-sm font-bold text-center">
+                        Almost done: press Send in your email app to deliver the message. If nothing opened, email us directly at
+                        <a href="mailto:mathturo.msugensan@gmail.com" class="underline break-words">mathturo.msugensan@gmail.com</a>.
                     </div>
                 </div>
 
@@ -193,7 +195,7 @@
                                 <span class="font-bold text-base">📱</span>
                                 <div>
                                     <p class="text-xs font-bold text-ink-500 uppercase">Research Hotline</p>
-                                    <p class="font-bold text-ink-900">+63 912 345 6789</p>
+                                    <a href="tel:+639614958131" class="font-bold text-ink-900 underline">0961 495 8131</a>
                                 </div>
                             </div>
                             <div class="flex items-start gap-3">
@@ -237,8 +239,20 @@
     <script>
         document.getElementById('contactForm').addEventListener('submit', function(e) {
             e.preventDefault();
+            // The site has no mail server, so the visitor's own email app sends this.
+            // The form is not cleared: the text is still here if no app opens.
+            const value = (id) => document.getElementById(id).value.trim();
+            const body = [
+                value('message'),
+                '',
+                'Name: ' + value('name'),
+                'Email: ' + value('email'),
+                value('affiliation') ? 'School / Institution: ' + value('affiliation') : ''
+            ].join('\r\n').trim();
             document.getElementById('contactFeedback').classList.remove('hidden');
-            this.reset();
+            window.location.href = 'mailto:mathturo.msugensan@gmail.com'
+                + '?subject=' + encodeURIComponent('[MathTuro] ' + value('subject'))
+                + '&body=' + encodeURIComponent(body);
         });
     </script>
     <script src="../shared/js/font-toggle.js"></script>

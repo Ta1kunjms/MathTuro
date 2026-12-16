@@ -59,7 +59,7 @@ async function uploadQuizScreenshot(lessonId, studentId, file) {
     const timestamp = Date.now();
     const extension = file.type.split('/')[1];
     const filename = `${studentId}_lesson${lessonId}_${timestamp}.${extension}`;
-    const storagePath = `quiz_screenshots/${filename}`;
+    const storagePath = `${studentId}/${filename}`; // own folder: required by the storage policy
 
     // Upload file to Supabase Storage
     const { error: uploadError } = await getSupabase().storage

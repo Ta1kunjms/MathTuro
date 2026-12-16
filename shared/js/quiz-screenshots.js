@@ -20,8 +20,13 @@
   }
 
   async function resolveUrl(value) {
-    const stored = String(value || '').trim();
-    if (/^https?:\/\//i.test(stored)) return stored;
+    let stored = String(value || '').trim();
+    if (/^https?:\/\//i.test(stored)) {
+      // Old rows hold a public link, which a private bucket no longer serves
+      const match = stored.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/quiz-screenshots\/([^?#]+)/);
+      if (!match) return stored;
+      stored = decodeURIComponent(match[1]);
+    }
     const { data, error } = await getSupabase().storage.from(BUCKET).createSignedUrl(stored, SIGNED_URL_SECONDS);
     if (error) throw error;
     return data.signedUrl;

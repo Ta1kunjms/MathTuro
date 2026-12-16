@@ -14,6 +14,7 @@
 * **ACTIVE (2026-11-02):** 21-item bug list (`Mathturo-bugs.pdf`) — Batches A, B implemented locally (uncommitted). **User must run** `database/migration_passing_rule_floor_and_screenshot.sql` on production (approved) before deploying, because the external-quiz submit now calls the 4-arg `submit_regular_quiz_score`. `database/migration_unlinked_quiz_access.sql` is written but **NOT approved** (lets students open published quizzes with no module). Browser QA not done (no student/teacher login available to the agent). Next: run SQL → commit → deploy → browser pass → `run_full_qa_suite.ps1`.
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
+* **CURRENT (2026-12-16):** Implemented locally, uncommitted: browser compression before upload, storage cleanup on delete, admin Compress Files page (`admin/storage.html`), private storage, contact form, Terms on tutorial videos, quizzes without a module. **User must, in this order:** (1) commit and push; (2) after the Vercel deploy, run `database/migration_private_storage.sql` then `database/migration_unlinked_quiz_access.sql` on production; (3) retest; (4) compress one old file, check it, then the rest. Running the storage SQL before the deploy breaks module files on the live site. Also open: browser retest of the third bug list and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1701,3 +1702,72 @@ Blockers:
 Next action:
 - Push if not done, retest Approve and student flows, run run_full_qa_suite.ps1.
 
+
+### [2026-11-06 10:05] — Git Commit 290f643
+* **Author:** Tycoon James Flores
+* **Commit Message:** fix: restore attempt limits and review, teacher review RPC, screenshots, locked presentations
+* **Commit Hash:** `290f643`
+
+### 2026-12-16 — Remaining-work status review (read-only)
+Changed files:
+- docs/PROJECT_STATE.md
+
+Actions:
+- Compared the ledger's open items with current source and git; added a CURRENT line to section 1.
+
+Validation:
+- Static reading only. Production, browser and QA suite not checked.
+
+Blockers:
+- Decisions: unlinked quizzes, bucket privacy, contact form destination.
+
+Next action:
+- Browser retest, then run_full_qa_suite.ps1.
+
+### 2026-12-16 — File compression plan (plan only)
+Changed files:
+- docs/PROJECT_STATE.md
+
+Actions:
+- Traced uploads: presentations (25 MB), module PDF/images (50/10 MB), teacher lesson plans (20 MB), admin lesson plans (no limit). None compress. Files live in Supabase Storage; tables hold only path/URL/size.
+- Found: deleting a presentation or module never removes its storage file; repo SQL has conflicting learning-materials DELETE policies (one would block the presentations/ folder); admin lesson-plan edit removes the old file before the DB update succeeds.
+- Proposed: A) compress in browser before upload, B) delete cleanup, C) one-time compression of existing files with verify-then-delete.
+
+Validation:
+- Static reading only. Production sizes and live policies unknown; read-only query given to user.
+
+Blockers:
+- Plan approval, pdf-lib + JSZip approval, production query output.
+
+Next action:
+- Implement A after approval.
+
+### 2026-12-16 — File compression, private storage, stand-alone quizzes, contact form, Terms
+Changed files:
+- shared/js/file-compress.js, shared/js/storage-files.js, shared/js/vendor/ (pdf-lib 1.17.1, JSZip 3.10.1), admin/storage.html, admin/assets/js/storage-compress.js (new)
+- teacher/manage-presentations.html, manage-modules.html, lessonplan.html, assets/js/lessonplan-dnd.js
+- admin/lesson-plan.html, manage-modules.html, assets/js/sidebar.js; shared/js/routes.js, uploads.js, quiz-screenshots.js
+- student/modules.html, module-view.html, tutorial-videos.html; public/contact.html, tutorial-videos.html
+- database/migration_private_storage.sql (new), database/migration_unlinked_quiz_access.sql (rewritten: grade/section scope added)
+
+Actions:
+- Approved settings: pictures max 1600 px, JPEG 75%. PDF text/vectors untouched. Originals never reach storage; failures fall back to the original file.
+- Deleting a presentation or module now deletes its stored files. Failed module/lesson-plan saves remove the uploaded file.
+- learning-materials and quiz-screenshots become private; pages use signed links. Locked module cards show the logo instead of a PDF preview.
+- Contact form opens the visitor's email app (no mail server exists); real phone number added at the user's request.
+- Fixed on the way: admin lesson-plan page called an undefined showNotification; public/tutorial-videos.html never loaded the Supabase library.
+
+Validation:
+- Headless Chrome: compression on PDFs from 3 producers (text identical, pages visually equal), PPTX, JPG, PNG, encrypted/broken files. Real pages run against an in-memory Supabase stub, including blocked and interrupted saves.
+- Both migrations run twice in a local PGlite database with per-role access checks.
+- NOT tested on production or with real teacher files; real PowerPoint not opened after compression. QA suite not run.
+
+Blockers:
+- User deploys and runs the two SQL files.
+
+Known, not changed:
+- admin/manage-modules.html cover-image upload calls an undefined uploadFile (pre-existing).
+- lesson-plans bucket privacy not reviewed.
+
+Next action:
+- Push, run SQL, retest, compress one old file, then the rest.

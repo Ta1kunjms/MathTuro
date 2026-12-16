@@ -15,7 +15,7 @@
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
 * **CURRENT (2026-12-16):** Compression, private storage, stand-alone quizzes, contact form and Terms are pushed (`28d63f9`), live on Vercel, and both SQL files are applied on production (user check: true / 7 / true). **Next:** user runs Admin > Compress Files (`/admin/storage.html`): one file, check it, then Compress all. Not started: the agent has no admin session (Chrome extension not connected). Still open: live retest (uploads, student module/presentation, quiz without a module, third bug list) and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
-* **CURRENT (2026-12-16, night):** Account security, Add User errors and permanent delete are live on production (`ee4f7f2`, SQL applied). Admin module form + cover images and the Edit User password box are fixed locally, **NOT committed**. **User must:** (1) run `database/migration_module_cover_access.sql`, (2) push. Reported done by the user but results not seen: Add/Delete test users, teacher/admin account review, Compress all. The QA suite has no saved run after the security fix (last file 21:36).
+* **CURRENT (2026-12-16, night):** Module form and covers are live (`716b8d6`; user reports the cover SQL is applied). Edit User email change is pushed. **User must:** deploy `change-user-email`. Results not seen yet: Add/Delete test users, Compress all, and a QA suite run after the security fix.
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1904,6 +1904,29 @@ Validation:
 Known limits:
 - The admin module form has no PDF upload; teachers add lesson files on their own page.
 - Edit User changes the profile email only, not the login email.
+
+Next action:
+- See section 1.
+
+### [2026-12-16 22:02] — Git Commit 716b8d6
+* **Author:** Tycoon James Flores
+* **Commit Message:** fix(admin): module form saves with cover images; remove password box that did nothing
+* **Commit Hash:** `716b8d6`
+
+### 2026-12-16 — Edit User changes the login email too
+Changed files:
+- supabase/functions/change-user-email/index.ts (new), admin/users.html
+
+Actions:
+- New Edge Function: active admins only; changes the Auth email and the profile email together and puts the Auth email back if the profile update fails.
+- Edit User calls it only when the email changed, before saving anything else.
+
+Validation:
+- Function logic with stubbed clients: 14/14 PASS. Edit User in headless Chrome with a stubbed API: PASS.
+- Not deployed or tested on production.
+
+Blockers:
+- User must deploy the function.
 
 Next action:
 - See section 1.

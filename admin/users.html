@@ -266,7 +266,7 @@
                     <label class="block text-sm font-bold text-ink-800 mb-1">Password</label>
                     <input type="password" id="userPassword" minlength="6" class="w-full px-4 py-3 bg-white border-2 border-ink-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-[2px_2px_0_0_#1c1b1a] text-ink-900 font-medium" placeholder="Minimum 6 characters">
                 </div>
-                <p id="passwordEditHint" class="hidden text-xs text-ink-600">To change a password, the user clicks "Forgot password?" on the login page.</p>
+                <p id="passwordEditHint" class="hidden text-xs text-ink-600">Changing the email also changes the email they log in with. To change a password, the user clicks "Forgot password?" on the login page.</p>
                 
                 <div>
                     <label class="block text-sm font-bold text-ink-800 mb-1">Role</label>
@@ -1310,19 +1310,19 @@
 
         // functions.invoke only says "non-2xx status code"; the real reason is
         // in the response body.
-        async function provisioningMessage(error) {
+        async function functionErrorMessage(error, fallback) {
             let message = '';
             try {
                 const body = await error.context.json();
                 message = body.error || body.message || body.msg || '';
             } catch (e) { /* no JSON body: network or gateway failure */ }
-            if (/already (been )?registered|already exists/i.test(message)) {
+            if (/already (been )?registered|already exists|users_email/i.test(message)) {
                 return 'This email is already used. If the account is in the Archived tab, restore it or delete it permanently first.';
             }
             if (/users_lrn|\(lrn\)/i.test(message)) {
                 return 'This LRN is already used by another student. Check the Archived tab too.';
             }
-            return message || 'Could not create the user. Check your connection, sign in again, and retry.';
+            return message || fallback;
         }
 
         async function syncTeacherSectionAssignment(userId, role, sectionId) {
@@ -1382,7 +1382,23 @@
             saveButton.disabled = true;
             try {
                 if (userId) {
-                    const updateData = { full_name: fullName, first_name: firstName, last_name: lastName, email, role };
+                    const updateData = { full_name: fullName, first_name: firstName, last_name: lastName, role };
+
+                    // The login email lives in Supabase Auth, so a server function
+                    // changes both. First, so a refused email saves nothing else.
+                    const currentEmail = allUsers.find(item => item.id === userId)?.email || '';
+                    if (email.toLowerCase() !== currentEmail.toLowerCase()) {
+                        const { error: emailError } = await getSupabase().functions.invoke('change-user-email', {
+                            body: { user_id: userId, email }
+                        });
+                        if (emailError) {
+                            throw new Error(emailError.context?.status === 404 && !(await emailError.context.clone().text()).includes('login account')
+                                ? 'Changing emails is not installed yet. Deploy the change-user-email function.'
+                                : await functionErrorMessage(emailError, 'Could not change the email. Check your connection, sign in again, and retry.'));
+                        }
+                        const edited = allUsers.find(item => item.id === userId);
+                        if (edited) edited.email = email.toLowerCase(); // a retry must not send it again
+                    }
 
                     if (role === 'student' || role === 'teacher') {
                         updateData.grade_level_id = gradeLevelId || null;
@@ -1424,7 +1440,7 @@
                         }
                     });
 
-                    if (provisioningError) throw new Error(await provisioningMessage(provisioningError));
+                    if (provisioningError) throw new Error(await functionErrorMessage(provisioningError, 'Could not create the user. Check your connection, sign in again, and retry.'));
                     try {
                         await syncTeacherSectionAssignment(provisioningData?.user?.id, role, sectionId || null);
                         showToast('User created and activated successfully', 'success');

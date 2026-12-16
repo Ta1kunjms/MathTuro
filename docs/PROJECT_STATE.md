@@ -14,7 +14,7 @@
 * **ACTIVE (2026-11-02):** 21-item bug list (`Mathturo-bugs.pdf`) — Batches A, B implemented locally (uncommitted). **User must run** `database/migration_passing_rule_floor_and_screenshot.sql` on production (approved) before deploying, because the external-quiz submit now calls the 4-arg `submit_regular_quiz_score`. `database/migration_unlinked_quiz_access.sql` is written but **NOT approved** (lets students open published quizzes with no module). Browser QA not done (no student/teacher login available to the agent). Next: run SQL → commit → deploy → browser pass → `run_full_qa_suite.ps1`.
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
-* **CURRENT (2026-12-16):** Implemented locally, uncommitted: browser compression before upload, storage cleanup on delete, admin Compress Files page (`admin/storage.html`), private storage, contact form, Terms on tutorial videos, quizzes without a module. **User must, in this order:** (1) commit and push; (2) after the Vercel deploy, run `database/migration_private_storage.sql` then `database/migration_unlinked_quiz_access.sql` on production; (3) retest; (4) compress one old file, check it, then the rest. Running the storage SQL before the deploy breaks module files on the live site. Also open: browser retest of the third bug list and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
+* **CURRENT (2026-12-16):** Compression, private storage, stand-alone quizzes, contact form and Terms are pushed (`28d63f9`), live on Vercel, and both SQL files are applied on production (user check: true / 7 / true). **Next:** user runs Admin > Compress Files (`/admin/storage.html`): one file, check it, then Compress all. Not started: the agent has no admin session (Chrome extension not connected). Still open: live retest (uploads, student module/presentation, quiz without a module, third bug list) and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1771,3 +1771,43 @@ Known, not changed:
 
 Next action:
 - Push, run SQL, retest, compress one old file, then the rest.
+
+### [2026-12-16 17:12] — Git Commit 28d63f9
+* **Author:** Tycoon James Flores
+* **Commit Message:** feat: compress uploads, private storage, standalone quizzes, contact and term fixes
+* **Commit Hash:** `28d63f9`
+
+### 2026-12-16 — Deploy and production SQL confirmed
+Changed files:
+- docs/PROJECT_STATE.md
+
+Actions:
+- User pushed `28d63f9` and ran migration_private_storage.sql and migration_unlinked_quiz_access.sql on production.
+- User approved compressing all stored files; the agent could not start it (Chrome extension not connected).
+
+Validation:
+- User query: buckets_private=true, new_policies=7, standalone_quiz_fixed=true. The six new live files match the repo (curl compare).
+
+Blockers:
+- Compress all must be clicked by an admin, or the Chrome extension connected.
+
+Next action:
+- Run Compress Files, then live retest and QA suite.
+
+### 2026-12-16 — Admin lesson-plan links fixed; storage privacy checked live
+Changed files:
+- admin/lesson-plan.html, docs/PROJECT_STATE.md
+
+Actions:
+- Admin Lesson Plans "Download" now opens a signed link; the old public link cannot work because `lesson-plans` is not a public bucket.
+
+Validation:
+- Production, logged out: the three buckets list nothing and a real module PDF link returns 400.
+- Lesson-plan link and save tested in headless Chrome against the Supabase stub.
+- Not run: Compress all (Chrome extension not connected) and the QA suite (needs SUPABASE_SERVICE_ROLE_KEY, which the agent may not read).
+
+Blockers:
+- Both items above need the user.
+
+Next action:
+- User runs Compress Files, then run_full_qa_suite.ps1.

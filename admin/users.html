@@ -273,8 +273,9 @@
                         <option value="">Select a role</option>
                         <option value="student">Student</option>
                         <option value="teacher">Teacher</option>
-                        <option value="admin">Admin</option>
+                        <option value="admin" id="userRoleAdminOption">Admin</option>
                     </select>
+                    <p id="adminRoleHint" class="text-xs text-ink-600 mt-1">To make an admin, create a teacher first, then change the role in Edit.</p>
                 </div>
                 
                 <div id="gradeLevelField" class="hidden">
@@ -338,6 +339,21 @@
         </div>
     </div>
 
+    <!-- Permanent Delete Modal (archived users only) -->
+    <div id="permanentDeleteModal" class="hidden fixed inset-0 bg-ink-900/60 flex items-center justify-center z-50">
+        <form id="permanentDeleteForm" role="dialog" aria-modal="true" aria-labelledby="permanentDeleteTitle" class="bg-white rounded-2xl border-2 border-ink-900 shadow-[8px_8px_0_0_#1c1b1a] max-w-md w-full mx-4 p-6 max-h-[90vh] overflow-y-auto">
+            <h3 id="permanentDeleteTitle" class="text-xl font-bold text-ink-900 font-display mb-2">Delete permanently?</h3>
+            <p id="permanentDeleteText" class="text-sm text-ink-800 mb-2"></p>
+            <p class="text-sm font-bold text-red-700 mb-4">This cannot be undone.</p>
+            <label for="permanentDeleteEmail" class="block text-sm font-bold text-ink-800 mb-1">Type <span id="permanentDeleteTarget" class="break-all"></span> to confirm</label>
+            <input type="text" id="permanentDeleteEmail" autocomplete="off" autocapitalize="none" spellcheck="false" class="w-full px-4 py-3 bg-white border-2 border-ink-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest-600 shadow-[2px_2px_0_0_#1c1b1a] text-ink-900 font-medium">
+            <div class="flex space-x-3 pt-6">
+                <button type="button" onclick="closePermanentDelete()" class="flex-1 py-3 border-2 border-ink-900 text-ink-900 rounded-xl font-bold shadow-[2px_2px_0_0_#1c1b1a] hover:bg-paper-100 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all">Cancel</button>
+                <button type="submit" id="permanentDeleteBtn" disabled class="flex-1 py-3 bg-red-600 text-white rounded-xl font-bold border-2 border-ink-900 shadow-[2px_2px_0_0_#1c1b1a] hover:bg-red-700 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">Delete</button>
+            </div>
+        </form>
+    </div>
+
     <!-- Loading Overlay -->
     <div id="loadingOverlay" class="fixed inset-0 bg-ink-900/60 flex items-center justify-center z-50">
         <div class="bg-white rounded-2xl border-2 border-ink-900 shadow-[6px_6px_0_0_#1c1b1a] p-8 text-center">
@@ -354,6 +370,7 @@
     <script src="../shared/js/config.js"></script>
     <script src="../shared/js/utils.js"></script>
     <script src="../shared/js/supabase.js"></script>
+    <script src="../shared/js/storage-files.js"></script>
     <script src="../shared/js/auth.js"></script>
     <script src="assets/js/admin.js"></script>
     
@@ -642,6 +659,7 @@
                             <td class="px-6 py-4 text-gray-500 text-sm">${escapeHtml(archivedOn)}</td>
                             <td class="px-6 py-4 text-right">
                                 <button onclick="restoreUser('${user.id}')" class="px-3 py-1.5 text-xs bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">Restore</button>
+                                ${user.id === currentUser?.id ? '' : `<button onclick="openPermanentDelete('${user.id}')" class="px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">Delete permanently</button>`}
                             </td>
                         </tr>
                     `;
@@ -1033,7 +1051,15 @@
             });
         }
 
+        // provision-user creates students and teachers only
+        function setAdminRoleAvailable(available) {
+            const option = document.getElementById('userRoleAdminOption');
+            option.hidden = option.disabled = !available;
+            document.getElementById('adminRoleHint').classList.toggle('hidden', available);
+        }
+
         function openCreateModal() {
+            setAdminRoleAvailable(false);
             document.getElementById('modalTitle').textContent = 'Create New User';
             document.getElementById('userForm').reset();
             document.getElementById('userId').value = '';
@@ -1047,6 +1073,7 @@
             const user = allUsers.find(item => item.id === id);
             if (!user) return;
 
+            setAdminRoleAvailable(true);
             document.getElementById('modalTitle').textContent = 'Edit User';
             document.getElementById('userId').value = user.id;
             const nameParts = splitFullName(user);
@@ -1202,6 +1229,99 @@
             }
         }
 
+        let permanentDeleteUser = null;
+        let permanentDeleteOpener = null;
+
+        function openPermanentDelete(id) {
+            const user = allUsers.find(item => item.id === id && item.is_archived);
+            if (!user) return;
+            permanentDeleteUser = user;
+            permanentDeleteOpener = document.activeElement;
+            const name = user.full_name || user.email;
+            document.getElementById('permanentDeleteText').textContent = user.role === 'student'
+                ? `${name}'s account, scores, attempts, progress and screenshots will be deleted.`
+                : `${name}'s account and lesson plans will be deleted. Their modules, quizzes, videos and presentations will move to your account.`;
+            document.getElementById('permanentDeleteTarget').textContent = user.email;
+            document.getElementById('permanentDeleteEmail').value = '';
+            updatePermanentDeleteButton();
+            document.getElementById('permanentDeleteModal').classList.remove('hidden');
+            document.getElementById('permanentDeleteEmail').focus();
+        }
+
+        function closePermanentDelete() {
+            permanentDeleteUser = null;
+            document.getElementById('permanentDeleteModal').classList.add('hidden');
+            if (permanentDeleteOpener?.isConnected) permanentDeleteOpener.focus();
+        }
+
+        function updatePermanentDeleteButton() {
+            const typed = document.getElementById('permanentDeleteEmail').value.trim().toLowerCase();
+            const expected = String(permanentDeleteUser?.email || '').trim().toLowerCase();
+            document.getElementById('permanentDeleteBtn').disabled = !expected || typed !== expected;
+        }
+
+        // The database returns the user's own files; Storage only accepts
+        // deletes through its API, so they are removed here.
+        async function removeDeletedUserFiles(files) {
+            let allRemoved = true;
+            for (const [bucket, paths] of Object.entries(files || {})) {
+                for (let i = 0; i < paths.length; i += 100) {
+                    if (!await MathTuroFiles.removeFiles(paths.slice(i, i + 100), bucket)) allRemoved = false;
+                }
+            }
+            return allRemoved;
+        }
+
+        document.getElementById('permanentDeleteEmail').addEventListener('input', updatePermanentDeleteButton);
+        document.getElementById('permanentDeleteModal').addEventListener('keydown', e => {
+            if (e.key === 'Escape') closePermanentDelete();
+        });
+        document.getElementById('permanentDeleteForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const button = document.getElementById('permanentDeleteBtn');
+            if (!permanentDeleteUser || button.disabled) return;
+
+            button.disabled = true;
+            button.textContent = 'Deleting...';
+            try {
+                const { data, error } = await getSupabase().rpc('admin_delete_archived_user', {
+                    p_user_id: permanentDeleteUser.id,
+                    p_confirm_email: document.getElementById('permanentDeleteEmail').value
+                });
+                if (error) throw error;
+
+                const filesRemoved = await removeDeletedUserFiles(data?.files).catch(() => false);
+                closePermanentDelete();
+                showToast(filesRemoved ? 'User deleted permanently.' : 'User deleted, but some of their files could not be removed from storage.', filesRemoved ? 'success' : 'warning');
+                await loadUsers();
+            } catch (error) {
+                console.error('Error deleting user:', error);
+                showToast(error.code === 'PGRST202'
+                    ? 'Permanent delete is not installed yet. Run database/migration_admin_delete_archived_user.sql in the Supabase SQL Editor.'
+                    : error.message || 'Failed to delete user', 'error');
+            } finally {
+                button.textContent = 'Delete';
+                updatePermanentDeleteButton();
+            }
+        });
+
+        // functions.invoke only says "non-2xx status code"; the real reason is
+        // in the response body.
+        async function provisioningMessage(error) {
+            let message = '';
+            try {
+                const body = await error.context.json();
+                message = body.error || body.message || body.msg || '';
+            } catch (e) { /* no JSON body: network or gateway failure */ }
+            if (/already (been )?registered|already exists/i.test(message)) {
+                return 'This email is already used. If the account is in the Archived tab, restore it or delete it permanently first.';
+            }
+            if (/users_lrn|\(lrn\)/i.test(message)) {
+                return 'This LRN is already used by another student. Check the Archived tab too.';
+            }
+            return message || 'Could not create the user. Check your connection, sign in again, and retry.';
+        }
+
         async function syncTeacherSectionAssignment(userId, role, sectionId) {
             const supabase = getSupabase();
 
@@ -1240,6 +1360,8 @@
 
         document.getElementById('userForm').addEventListener('submit', async function(e) {
             e.preventDefault();
+            const saveButton = this.querySelector('button[type="submit"]');
+            if (saveButton.disabled) return;
 
             const userId = document.getElementById('userId').value;
             const firstName = document.getElementById('userFirstName').value.trim();
@@ -1254,6 +1376,7 @@
             const gradeLevelId = document.getElementById('userGradeLevel').value;
             const sectionId = document.getElementById('userSection').value;
 
+            saveButton.disabled = true;
             try {
                 if (userId) {
                     const updateData = { full_name: fullName, first_name: firstName, last_name: lastName, email, role };
@@ -1298,9 +1421,15 @@
                         }
                     });
 
-                    if (provisioningError) throw provisioningError;
-                    await syncTeacherSectionAssignment(provisioningData?.user?.id, role, sectionId || null);
-                    showToast('User created and activated successfully', 'success');
+                    if (provisioningError) throw new Error(await provisioningMessage(provisioningError));
+                    try {
+                        await syncTeacherSectionAssignment(provisioningData?.user?.id, role, sectionId || null);
+                        showToast('User created and activated successfully', 'success');
+                    } catch (sectionError) {
+                        // The account exists: saving again would only report a used email
+                        console.error('Error assigning section:', sectionError);
+                        showToast('User created, but the section was not assigned. Set it in Edit User.', 'warning');
+                    }
                 }
 
                 closeUserModal();
@@ -1308,6 +1437,8 @@
             } catch (error) {
                 console.error('Error saving user:', error);
                 showToast(error.message || 'Failed to save user', 'error');
+            } finally {
+                saveButton.disabled = false;
             }
         });
 

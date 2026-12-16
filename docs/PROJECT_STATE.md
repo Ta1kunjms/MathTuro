@@ -15,7 +15,7 @@
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
 * **CURRENT (2026-12-16):** Compression, private storage, stand-alone quizzes, contact form and Terms are pushed (`28d63f9`), live on Vercel, and both SQL files are applied on production (user check: true / 7 / true). **Next:** user runs Admin > Compress Files (`/admin/storage.html`): one file, check it, then Compress all. Not started: the agent has no admin session (Chrome extension not connected). Still open: live retest (uploads, student module/presentation, quiz without a module, third bug list) and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
-* **CURRENT (2026-12-16, night):** `migration_signup_role_and_approval_fix.sql` is applied on production (user check: all five columns true). Admin login is sign-in only. **Awaiting approval:** (1) Add User fixes in `admin/users.html`, (2) "Delete permanently" in Admin > Users > Archived. **Still to do by the user:** review the teacher/admin account list, retry Add User, rerun the QA suite, run Compress Files.
+* **CURRENT (2026-12-16, night):** Add User fixes and "Delete permanently" (Admin > Users > Archived) are built and tested locally, **NOT committed**. **User must:** (1) run `database/migration_admin_delete_archived_user.sql` on production, (2) commit and push, (3) try Add User and Delete with a test account. Still open: review the teacher/admin account list, rerun the QA suite, run Compress Files.
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1852,3 +1852,26 @@ Blockers:
 
 Next action:
 - Implement after approval.
+
+### [2026-12-16 21:46] — Git Commit fcad504
+* **Author:** Tycoon James Flores
+* **Commit Message:** fix(security): sign-ups are always pending students; admin login is sign-in only
+* **Commit Hash:** `fcad504`
+
+### 2026-12-16 — Add User errors and permanent delete for archived users (approved)
+Changed files:
+- admin/users.html, database/migration_admin_delete_archived_user.sql (new)
+
+Actions:
+- Add User shows the real reason on failure, no longer offers the Admin role on create, blocks double submits, and reports a failed section assignment separately.
+- New RPC admin_delete_archived_user: active admin only, archived target only, typed email must match. Teaching content moves to that admin; the user's own records and files are removed. The old admin_delete_user stays revoked.
+
+Validation:
+- PGlite: 25/25 PASS (refusals, student and teacher delete, content moved, re-run safe). Users page in headless Chrome with a stubbed API: PASS. npm run build: OK.
+- Not tested on production.
+
+Blockers:
+- User must run the SQL, then push.
+
+Next action:
+- See section 1.

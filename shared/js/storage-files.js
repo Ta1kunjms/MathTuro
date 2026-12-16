@@ -51,13 +51,13 @@
   async function moduleFiles(moduleId) {
     const sb = getSupabase();
     const [moduleRes, presRes] = await Promise.all([
-      sb.from('modules').select('pdf_url, image_urls').eq('id', moduleId).maybeSingle(),
+      sb.from('modules').select('pdf_url, image_urls, cover_image_url').eq('id', moduleId).maybeSingle(),
       sb.from('presentations').select('file_path').eq('module_id', moduleId)
     ]);
     if (moduleRes.error) throw moduleRes.error;
     if (presRes.error) throw presRes.error;
     const row = moduleRes.data || {};
-    return [...new Set([row.pdf_url, ...(row.image_urls || []), ...(presRes.data || []).map((p) => p.file_path)]
+    return [...new Set([row.pdf_url, row.cover_image_url, ...(row.image_urls || []), ...(presRes.data || []).map((p) => p.file_path)]
       .map(pathOf).filter(Boolean))];
   }
 

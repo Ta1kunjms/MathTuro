@@ -484,7 +484,7 @@
                 try {
                     const previews = await MathTuroFiles.signedUrls(modules.flatMap(m => m.is_locked ? ['', ''] : [
                         m.pdf_url || m.file_path || '',
-                        m.thumbnail_url || m.cover_image || m.image_url || ''
+                        m.cover_image_url || ''
                     ]));
                     modules.forEach((m, i) => {
                         m.pdf_preview_url = previews[i * 2];
@@ -562,13 +562,13 @@
                 const lowerFilePath = String(pdfSource).toLowerCase();
                 const isPdf = String(module.content_type || '').toLowerCase() === 'pdf' || lowerFilePath.includes('.pdf') || Boolean(module.pdf_url);
                 const quarterLabel = getQuarterLabel(module);
-                // Use first page of PDF as thumbnail if possible, else fallback to image or logo
+                // The cover image if there is one, else the first page of the PDF, else the logo
                 let previewMedia = '';
-                if (isPdf && pdfPreviewUrl) {
+                if (isPdf && pdfPreviewUrl && !module.thumbnail_preview_url) {
                     previewMedia = `<iframe src="${pdfPreviewUrl}#page=1&view=FitH&toolbar=0&navpanes=0&scrollbar=0" class="module-preview-frame" title="${escapeHtml(module.title)}" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
                 } else {
                     const thumbnail = module.thumbnail_preview_url || '../Logo/MATHURO-LOGO-v2.png';
-                    previewMedia = `<img src="${thumbnail}" class="module-preview-image" alt="${module.title}" onerror="this.onerror=null; this.src='../Logo/MATHURO-LOGO-v2.png';">`;
+                    previewMedia = `<img src="${thumbnail}" class="module-preview-image" alt="" onerror="this.onerror=null; this.src='../Logo/MATHURO-LOGO-v2.png';">`;
                 }
                 const isLocked = Boolean(module.is_locked);
                 const statusLabel = isLocked

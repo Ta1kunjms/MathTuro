@@ -70,6 +70,7 @@ AS $$
               AND (
                   right(m.pdf_url, length(p_name) + 1) = '/' || p_name
                   OR m.pdf_url = p_name
+                  OR right(m.cover_image_url, length(p_name) + 1) = '/' || p_name
                   OR EXISTS (
                       SELECT 1 FROM unnest(m.image_urls) AS img
                       WHERE right(img, length(p_name) + 1) = '/' || p_name OR img = p_name

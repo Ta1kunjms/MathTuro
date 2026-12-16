@@ -139,12 +139,6 @@
                             <label class="block text-sm font-medium text-gray-700 mb-2">Grade Level</label>
                             <select id="moduleGradeLevel" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-forest-600 focus:border-transparent">
                                 <option value="">Select grade level</option>
-                                <option value="1">Grade 1</option>
-                                <option value="2">Grade 2</option>
-                                <option value="3">Grade 3</option>
-                                <option value="4">Grade 4</option>
-                                <option value="5">Grade 5</option>
-                                <option value="6">Grade 6</option>
                             </select>
                         </div>
 
@@ -161,7 +155,8 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
                             <select id="moduleStatus" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-forest-600 focus:border-transparent">
-                                <option value="active">Active</option>
+                                <option value="draft">Draft (hidden from students)</option>
+                                <option value="published">Published</option>
                                 <option value="archived">Archived</option>
                             </select>
                         </div>
@@ -169,7 +164,8 @@
                     
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Module Cover Image (Optional)</label>
-                        <input type="file" id="moduleImage" accept="image/*" class="w-full px-3 py-2 border border-gray-300 rounded-lg file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-gray-700 file:text-white hover:file:bg-gray-800">
+                        <input type="file" id="moduleImage" accept="image/jpeg,image/png" class="w-full px-3 py-2 border border-gray-300 rounded-lg file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-gray-700 file:text-white hover:file:bg-gray-800">
+                        <p id="moduleImageHint" class="text-xs text-gray-600 mt-1">JPG or PNG. It is compressed before it is saved.</p>
                     </div>
 
                     <div class="border border-amber-200 bg-amber-50 rounded-lg p-4">
@@ -219,6 +215,7 @@
     <script src="../shared/js/supabase.js"></script>
     <script src="../shared/js/utils.js"></script>
     <script src="../shared/js/storage-files.js"></script>
+    <script src="../shared/js/file-compress.js"></script>
     <script src="../shared/js/auth.js"></script>
     <script src="assets/js/sidebar.js"></script>
     <script src="assets/js/admin.js"></script>
@@ -226,6 +223,7 @@
         let currentUser = null;
         let activeQuarterFilter = 'all';
         let editingLinkedQuizId = null;
+        let editingModule = null; // the module row being edited, null when adding
         const unsupportedQuizColumns = new Set(JSON.parse(localStorage.getItem('unsupported_quizzes_columns') || '[]'));
 
         function normalizeGradeValue(value) {
@@ -553,16 +551,20 @@
                     return;
                 }
 
-                modulesList.innerHTML = filteredModules.map(module => `
+                const coverUrls = await MathTuroFiles.signedUrls(filteredModules.map(module => module.cover_image_url || ''))
+                    .catch(() => []);
+
+                modulesList.innerHTML = filteredModules.map((module, index) => `
                     <div class="module-card bg-white border-2 border-gray-200 rounded-xl p-6 hover:shadow-xl hover:border-gray-300 transition-all duration-300">
+                        ${coverUrls[index] ? `<img src="${escapeHtml(coverUrls[index])}" alt="" loading="lazy" class="w-full h-32 object-cover rounded-lg mb-4">` : ''}
                         <div class="flex justify-between items-start mb-4">
-                            <h3 class="text-lg font-bold text-gray-900">${module.title || module.name || 'Untitled Module'}</h3>
+                            <h3 class="text-lg font-bold text-gray-900">${escapeHtml(module.title || module.name || 'Untitled Module')}</h3>
                             <span class="px-3 py-1 text-xs font-semibold rounded-full ${
                                 (module.status === 'active' || module.status === 'published') ? 'bg-forest-600 text-white' : 'bg-gray-100 text-gray-600'
-                            }">${module.status || 'draft'}</span>
+                            }">${escapeHtml(module.status || 'draft')}</span>
                         </div>
 
-                        <p class="text-gray-700 text-sm mb-4 leading-relaxed">${module.description || 'No description'}</p>
+                        <p class="text-gray-700 text-sm mb-4 leading-relaxed">${escapeHtml(module.description || 'No description')}</p>
 
                         <div class="space-y-2 text-sm text-gray-600 mb-6">
                             <div class="flex items-center">
@@ -571,11 +573,11 @@
                             </div>
                             <div class="flex items-center">
                                 <i class="fas fa-graduation-cap mr-2 text-gray-500"></i>
-                                <span>${resolveModuleGradeLabel(module, gradeLevelMap)}</span>
+                                <span>${escapeHtml(resolveModuleGradeLabel(module, gradeLevelMap))}</span>
                             </div>
                             <div class="flex items-center">
                                 <i class="fas fa-user mr-2 text-gray-500"></i>
-                                <span>Created by: ${teacherMap[module.teacher_id]?.full_name || 'Unknown'}</span>
+                                <span>Created by: ${escapeHtml(teacherMap[module.teacher_id]?.full_name || 'Unknown')}</span>
                             </div>
                             <div class="flex items-center">
                                 <i class="fas fa-calendar mr-2 text-gray-500"></i>
@@ -599,13 +601,40 @@
             }
         }
 
-        function openAddModuleModal() {
+        async function loadGradeOptions() {
+            const select = document.getElementById('moduleGradeLevel');
+            const grades = await getGradeLevels();
+            select.replaceChildren(new Option('Select grade level', ''), ...grades.map(grade => new Option(grade.name, grade.id)));
+            return grades;
+        }
+
+        // Saves a compressed cover in the private bucket and returns the link to store.
+        async function uploadCoverImage(original) {
+            if (!['image/jpeg', 'image/png'].includes(original.type)) throw new Error('The cover must be a JPG or PNG image');
+            if (original.size > 20 * 1024 * 1024) throw new Error('The cover image is too large (max 20 MB)');
+            const { file } = await MathTuroCompress.compress(original);
+            const path = `${currentUser.id}/${Date.now()}_cover_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+            const bucket = getSupabase().storage.from(MathTuroFiles.BUCKET);
+            const { error } = await bucket.upload(path, file, { upsert: false, contentType: file.type });
+            if (error) throw error;
+            return bucket.getPublicUrl(path).data.publicUrl;
+        }
+
+        async function removeCoverImage(url) {
+            const path = MathTuroFiles.pathOf(url);
+            if (path) await MathTuroFiles.removeFiles([path]);
+        }
+
+        async function openAddModuleModal() {
+            editingModule = null;
+            document.getElementById('moduleImageHint').textContent = 'JPG or PNG. It is compressed before it is saved.';
             document.getElementById('modalTitle').textContent = 'Add New Module';
             document.getElementById('submitText').textContent = 'Save Module';
             document.getElementById('submitIcon').className = 'fas fa-save mr-2';
             document.getElementById('moduleForm').reset();
             document.getElementById('moduleId').value = '';
             resetOptionalQuizFields();
+            await loadGradeOptions();
             document.getElementById('moduleModal').classList.remove('hidden');
         }
 
@@ -619,15 +648,23 @@
                 
                 if (error) throw error;
 
+                editingModule = module;
+                document.getElementById('moduleForm').reset(); // clears an image picked earlier
+                document.getElementById('moduleImageHint').textContent = module.cover_image_url
+                    ? 'This module has a cover. Choose a JPG or PNG only to replace it.'
+                    : 'JPG or PNG. It is compressed before it is saved.';
+                const grades = await loadGradeOptions();
+                const grade = grades.find(item => item.id === module.grade_level_id)
+                    || grades.find(item => normalizeGradeValue(item.name) === normalizeGradeValue(module.grade_level));
                 document.getElementById('modalTitle').textContent = 'Edit Module';
                 document.getElementById('submitText').textContent = 'Update Module';
                 document.getElementById('submitIcon').className = 'fas fa-edit mr-2';
                 document.getElementById('moduleId').value = module.id;
                 document.getElementById('moduleName').value = module.title || module.name || '';
                 document.getElementById('moduleDescription').value = module.description;
-                document.getElementById('moduleGradeLevel').value = module.grade_level;
+                document.getElementById('moduleGradeLevel').value = grade?.id || '';
                 document.getElementById('moduleQuarter').value = getModuleQuarter(module);
-                document.getElementById('moduleStatus').value = module.status;
+                document.getElementById('moduleStatus').value = module.status || 'draft';
                 await loadLinkedQuizForModule(module.id);
                 document.getElementById('moduleModal').classList.remove('hidden');
             } catch (error) {
@@ -659,11 +696,15 @@
 
         async function handleModuleSubmit(event) {
             event.preventDefault();
-            
+            const submitButton = event.target.querySelector('button[type="submit"]');
+            if (submitButton.disabled) return;
+
             const moduleId = document.getElementById('moduleId').value;
             const title = document.getElementById('moduleName').value;
             const description = document.getElementById('moduleDescription').value;
-            const gradeLevel = document.getElementById('moduleGradeLevel').value;
+            const gradeSelect = document.getElementById('moduleGradeLevel');
+            const gradeLevelId = gradeSelect.value;
+            const gradeLevel = gradeSelect.selectedOptions[0].textContent;
             const quarter = document.getElementById('moduleQuarter').value;
             const status = document.getElementById('moduleStatus').value;
             const fileInput = document.getElementById('moduleImage');
@@ -672,6 +713,8 @@
             const quizTotalItemsInput = parseInt(document.getElementById('moduleQuizTotalItems').value, 10);
             const quizPassingScoreInput = parseInt(document.getElementById('moduleQuizPassingScore').value, 10);
 
+            let newCoverUrl = null; // uploaded but not yet saved on the module
+            submitButton.disabled = true;
             try {
                 if (!quarter) {
                     showToast('Please select a term', 'error');
@@ -691,15 +734,16 @@
                     return;
                 }
 
-                let imageUrl = null;
-                if (fileInput.files.length > 0) {
-                    const file = fileInput.files[0];
-                    imageUrl = await uploadFile(file, 'modules');
-                }
-
                 if (moduleId) {
                     await ensureModuleSectionGradeConsistency(moduleId, gradeLevel);
                 }
+
+                if (fileInput.files.length > 0) {
+                    newCoverUrl = await uploadCoverImage(fileInput.files[0]);
+                }
+                // Quizzes follow the module's visibility only when it changes, so
+                // editing a cover or title never publishes a teacher's draft quiz.
+                const quizVisibility = editingModule && editingModule.status === status ? {} : { is_published: status === 'published' };
 
                 if (moduleId) {
                     // Update existing module
@@ -708,23 +752,31 @@
                         title,
                         description,
                         grade_level: gradeLevel,
+                        grade_level_id: gradeLevelId,
                         quarter: Number(quarter),
                         term_number: Number(quarter),
                         status,
                         updated_at: now
                     };
-                    if (imageUrl) {
-                        updates.image_url = imageUrl;
+                    if (newCoverUrl) {
+                        updates.cover_image_url = newCoverUrl;
                     }
 
-                    const { error } = await getSupabase().from('modules').update(updates).eq('id', moduleId);
+                    const { data: savedRows, error } = await getSupabase().from('modules').update(updates).eq('id', moduleId).select('id');
                     if (error) throw error;
+                    if (!savedRows?.length) throw new Error('The module was not changed (not permitted)');
+                    if (newCoverUrl) {
+                        const oldCoverUrl = editingModule?.cover_image_url;
+                        newCoverUrl = null;
+                        if (oldCoverUrl) await removeCoverImage(oldCoverUrl);
+                    }
 
                     // Keep linked quizzes in sync with module scope and visibility.
                     await updateLinkedQuizzesWithFallback(moduleId, {
                         quarter: Number(quarter),
                         grade_level: gradeLevel,
-                        is_published: status === 'active',
+                        grade_level_id: gradeLevelId,
+                        ...quizVisibility,
                         updated_at: now
                     });
 
@@ -741,7 +793,7 @@
                                 grade_level: gradeLevel,
                                 total_items: quizTotalItems,
                                 passing_score: quizPassingScore,
-                                is_published: status === 'active',
+                                ...quizVisibility,
                                 updated_at: now
                             });
                         } else {
@@ -754,7 +806,7 @@
                                 grade_level: gradeLevel,
                                 total_items: quizTotalItems,
                                 passing_score: quizPassingScore,
-                                is_published: status === 'active',
+                                is_published: status === 'published',
                                 teacher_id: currentUser.id,
                                 created_at: now,
                                 updated_at: now
@@ -771,14 +823,17 @@
                         title,
                         description,
                         grade_level: gradeLevel,
+                        grade_level_id: gradeLevelId,
                         quarter: Number(quarter),
                         term_number: Number(quarter),
                         status,
                         created_at: now,
                         updated_at: now,
-                        image_url: imageUrl
+                        teacher_id: currentUser.id,
+                        cover_image_url: newCoverUrl
                     }).select().single();
                     if (error) throw error;
+                    newCoverUrl = null;
 
                     if (quizUrl && createdModule?.id) {
                         const quizTitle = quizTitleInput || `${title} Quiz`;
@@ -791,7 +846,7 @@
                             grade_level: gradeLevel,
                             total_items: quizTotalItems,
                             passing_score: quizPassingScore,
-                            is_published: status === 'active',
+                            is_published: status === 'published',
                             teacher_id: currentUser.id,
                             created_at: now,
                             updated_at: now
@@ -805,7 +860,10 @@
                 loadAllModules();
             } catch (error) {
                 console.error('Error saving module:', error);
-                showToast('Failed to save module', 'error');
+                if (newCoverUrl) await removeCoverImage(newCoverUrl).catch(() => {});
+                showToast(error.message || 'Failed to save module', 'error');
+            } finally {
+                submitButton.disabled = false;
             }
         }
 

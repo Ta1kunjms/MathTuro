@@ -15,7 +15,7 @@
 * **ACTIVE (2026-11-02, later):** Second bug list (`FINAL-ERROS 1.pdf`, 16 items) implemented locally (uncommitted). User must commit/push and deploy the edge function: `supabase functions deploy provision-user --project-ref ynkzcybctsstpqxdoweq` (approved). No SQL needed. Browser QA not done (extension not connected).
 * **ACTIVE (2026-11-06):** Third bug list implemented locally (uncommitted). **User must run** `database/migration_restore_attempts_and_review.sql` on production, then commit/push. `migration_passing_rule_floor_and_screenshot.sql` must NOT be re-run (header warns). #5 Approve and #6 hidden presentation causes still unconfirmed: diagnostic and console error outstanding. QA suite not run yet.
 * **CURRENT (2026-12-16):** Compression, private storage, stand-alone quizzes, contact form and Terms are pushed (`28d63f9`), live on Vercel, and both SQL files are applied on production (user check: true / 7 / true). **Next:** user runs Admin > Compress Files (`/admin/storage.html`): one file, check it, then Compress all. Not started: the agent has no admin session (Chrome extension not connected). Still open: live retest (uploads, student module/presentation, quiz without a module, third bug list) and `run_full_qa_suite.ps1`. Older "ACTIVE" notes above are done and superseded.
-* **CURRENT (2026-12-16, night):** Add User fixes and "Delete permanently" (Admin > Users > Archived) are built and tested locally, **NOT committed**. **User must:** (1) run `database/migration_admin_delete_archived_user.sql` on production, (2) commit and push, (3) try Add User and Delete with a test account. Still open: review the teacher/admin account list, rerun the QA suite, run Compress Files.
+* **CURRENT (2026-12-16, night):** Account security, Add User errors and permanent delete are live on production (`ee4f7f2`, SQL applied). Admin module form + cover images and the Edit User password box are fixed locally, **NOT committed**. **User must:** (1) run `database/migration_module_cover_access.sql`, (2) push. Reported done by the user but results not seen: Add/Delete test users, teacher/admin account review, Compress all. The QA suite has no saved run after the security fix (last file 21:36).
 * **MANDATORY CORE DIRECTIVE (Permanent):** ALL code, commits, and implementations MUST be directly on the **`main`** branch, targeting **Production** (`ynkzcybctsstpqxdoweq`). Do NOT work on `develop`. Do NOT target staging.
 * **Target Environment:** Production (`ynkzcybctsstpqxdoweq.supabase.co`) on **`main`** branch ONLY.
 * **Highest Completed & Evidenced Phase:** **Phase 3 & Phase 4â€“5 Automated Master Suite**: **57/57 PASS (100%)** on Production (ynkzcybctsstpqxdoweq) via scripts/qa/run_full_qa_suite.ps1 (2026-10-24 07:40).
@@ -1880,3 +1880,30 @@ Next action:
 * **Author:** Tycoon James Flores
 * **Commit Message:** feat(admin): permanent delete for archived users; clearer Add User errors
 * **Commit Hash:** `462d535`
+
+### [2026-12-16 21:54] — Git Commit ee4f7f2
+* **Author:** Tycoon James Flores
+* **Commit Message:** feat(admin): permanent delete for archived users; clearer Add User errors
+* **Commit Hash:** `ee4f7f2`
+
+### 2026-12-16 — Admin module form, cover images, Edit User password box
+Changed files:
+- admin/manage-modules.html, admin/users.html, student/modules.html, shared/js/storage-files.js
+- database/migration_module_cover_access.sql (new), database/migration_private_storage.sql (same function kept in step)
+
+Actions:
+- The admin module form could not save: missing upload function, wrong cover column, no teacher_id, Grades 1-6 only, status "active" not allowed. It now uses cover_image_url, real grade levels and draft/published/archived.
+- Covers are compressed, stored in learning-materials, shown on admin and student cards, and removed when replaced, when a save fails, or with the module.
+- Linked quizzes change visibility only when the module's status changes. Module text in the admin list is escaped.
+- Edit User no longer shows a password box that did nothing.
+
+Validation:
+- Headless Chrome against a stub that enforces production's module columns and status rule: PASS. PGlite cover access (student, visitor, teacher; run twice): PASS. npm run build: OK.
+- Not tested on production.
+
+Known limits:
+- The admin module form has no PDF upload; teachers add lesson files on their own page.
+- Edit User changes the profile email only, not the login email.
+
+Next action:
+- See section 1.
